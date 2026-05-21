@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime? @map("email_verified")
+  image         String?
+  password      String?
+  role          UserRole  @default(PENDING)
+  isApproved    Boolean   @default(false) @map("is_approved")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  accounts      Account[]
+  sessions      Session[]
+  activityLogs  ActivityLog[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verificationtokens")
+}
+
+model Employee {
+  id                    String          @id @default(cuid())
+  employeeCode          String          @unique @map("employee_code")
+  fullName              String          @map("full_name")
+  department            Department
+  jobTitle              String          @map("job_title")
+  personalPhone         String          @map("personal_phone")
+  workPhone             String?         @map("work_phone")
+  nationalId            String          @unique @map("national_id")
+  dateOfBirth           DateTime        @map("date_of_birth")
+  age                   Int
+  address               String
+  education             String
+  nationality           String
+  maritalStatus         MaritalStatus   @map("marital_status")
+  hiringDate            DateTime        @map("hiring_date")
+  emergencyContact      String          @map("emergency_contact")
+  emergencyPhone        String          @map("emergency_phone")
+  notes                 String?
+  photoUrl              String?         @map("photo_url")
+  status                EmployeeStatus  @default(ACTIVE)
+  qrCode                String?         @map("qr_code")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+  archivedAt            DateTime?       @map("archived_at")
+  archiveReason         String?         @map("archive_reason")
+
+  documents         Document[]
+  attendanceRecords Attendance[]
+  leaveRequests     LeaveRequest[]
+  activityLogs      ActivityLog[]
+
+  @@index([department])
+  @@index([status])
+  @@index([nationalId])
+  @@index([personalPhone])
+  @@map("employees")
+}
+
+model Document {
+  id           String       @id @default(cuid())
+  employeeId   String       @map("employee_id")
+  name         String
+  type         DocumentType
+  fileUrl      String       @map("file_url")
+  fileSize     Int          @map("file_size")
+  mimeType     String       @map("mime_type")
+  uploadedAt   DateTime     @default(now()) @map("uploaded_at")
+
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("documents")
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  employeeId  String           @map("employee_id")
+  date        DateTime         @db.Date
+  checkIn     DateTime?        @map("check_in")
+  checkOut    DateTime?        @map("check_out")
+  status      AttendanceStatus @default(ABSENT)
+  checkInMethod CheckInMethod  @default(MANUAL) @map("check_in_method")
+  notes       String?
+  lateMinutes Int?             @map("late_minutes")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  employee    Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([employeeId])
+  @@map("attendance")
+}
+
+model LeaveRequest {
+  id          String        @id @default(cuid())
+  employeeId  String        @map("employee_id")
+  startDate   DateTime      @map("start_date")
+  endDate     DateTime      @map("end_date")
+  type        LeaveType
+  reason      String
+  status      RequestStatus @default(PENDING)
+  approvedBy  String?       @map("approved_by")
+  approvedAt  DateTime?     @map("approved_at")
+  notes       String?
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  employee    Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("leave_requests")
+}
+
+model ActivityLog {
+  id          String     @id @default(cuid())
+  userId      String?    @map("user_id")
+  employeeId  String?    @map("employee_id")
+  action      String
+  entityType  String     @map("entity_type")
+  entityId    String     @map("entity_id")
+  details     Json?
+  ipAddress   String?    @map("ip_address")
+  userAgent   String?    @map("user_agent")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  user        User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  employee    Employee?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false) @map("is_read")
+  data      Json?
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by")
+
+  @@map("system_settings")
+}
+
+enum UserRole {
+  ADMIN
+  HR_STAFF
+  VIEWER
+  PENDING
+}
+
+enum Department {
+  HOUSEKEEPING
+  DRIVERS
+  MATRONS
+  SECURITY
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  RESIGNED
+  VACATION
+  SUSPENDED
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+}
+
+enum DocumentType {
+  NATIONAL_ID
+  CERTIFICATE
+  CONTRACT
+  MEDICAL_REPORT
+  OTHER
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+  ON_LEAVE
+}
+
+enum CheckInMethod {
+  MANUAL
+  QR_CODE
+  WEBCAM
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  EMERGENCY
+  UNPAID
+  MATERNITY
+  OTHER
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum NotificationType {
+  BIRTHDAY
+  CONTRACT_EXPIRY
+  LEAVE_REQUEST
+  ATTENDANCE_ALERT
+  SYSTEM
+  APPROVAL_REQUIRED
+}
